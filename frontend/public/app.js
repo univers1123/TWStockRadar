@@ -7,8 +7,10 @@
     order: [],           // 雷達/表格顯示順序（依自選清單）
     names: new Map(),    // symbol -> 名稱（來自 quotes / hot / search）
     selected: null,      // 目前 K 線圖股票
+    freq: "daily",       // K 線週期 daily / weekly / monthly
     marketOpen: false,
   };
+  const FREQ_LABEL = { daily: "日K", weekly: "週K", monthly: "月K" };
   let instChart = null;
   let kChart = null;
 
@@ -226,17 +228,28 @@
   }
 
   /* ---------- K 線圖 ---------- */
+  function setFreq(freq) {
+    if (!FREQ_LABEL[freq]) return;
+    state.freq = freq;
+    document.querySelectorAll("[data-freq]").forEach((btn) => {
+      btn.classList.toggle("on", btn.dataset.freq === freq);
+    });
+    if (state.selected) selectStock(state.selected);
+  }
+
   async function selectStock(symbol, name) {
     if (name) state.names.set(symbol, name);
     state.selected = symbol;
     renderTable();
-    $("chart-title").textContent = `${symbol} ${state.names.get(symbol) || ""} 日K`;
+    $("chart-title").textContent =
+      `${symbol} ${state.names.get(symbol) || ""} ${FREQ_LABEL[state.freq]}`;
     $("chart-quote").textContent = "載入中…";
     $("chart-quote").className = "chart-quote mono";
     $("chart-signal").hidden = true;
     try {
-      // 非自選股第一次載入會觸發後端向 FinMind 回補，可能需要數秒
-      const data = await getJSON(`/api/symbols/${encodeURIComponent(symbol)}/indicators?limit=120`);
+      // 非自選股第一次載入、或首次切週/月 K 會觸發後端向 FinMind 回補，可能需要數秒
+      const data = await getJSON(
+        `/api/symbols/${encodeURIComponent(symbol)}/indicators?limit=120&freq=${state.freq}`);
       renderKChart(data.bars);
       const last = data.bars[data.bars.length - 1];
       const prev = data.bars[data.bars.length - 2];
@@ -480,7 +493,59 @@
     };
   }
 
+  /* ---------- 開機自檢動畫 ---------- */
+  const BOOT_LINES = [
+    "TWSR-2000 FIRE-CONTROL CONSOLE",
+    "(C) TWSTOCKRADAR SYSTEMS   VER 3.0.1",
+    "",
+    "POWER-ON SELF TEST",
+    "  CPU ..................... OK",
+    "  MEM 64MB ................ OK",
+    "  DISPLAY 1560x900 ........ OK",
+    "  LINK: TWSE MIS .......... OK",
+    "  LINK: TWSE/TPEX OPENAPI . OK",
+    "  LINK: FINMIND ........... OK",
+    "  FCS SIGNAL MODULE ....... OK",
+    "",
+    "ALL SYSTEMS NOMINAL",
+    "LOADING TACTICAL DISPLAY...",
+  ];
+  let bootTimer = null;
+
+  function runBoot() {
+    const screenEl = $("boot-screen");
+    const textEl = $("boot-text");
+    clearTimeout(bootTimer);
+    screenEl.classList.remove("hide", "gone");
+    textEl.innerHTML = '<span class="cursor"></span>';
+    let i = 0;
+    const step = () => {
+      if (i < BOOT_LINES.length) {
+        textEl.innerHTML =
+          BOOT_LINES.slice(0, ++i).map(esc).join("\n") + '\n<span class="cursor"></span>';
+        bootTimer = setTimeout(step, i <= 3 ? 220 : 130);
+      } else {
+        bootTimer = setTimeout(finishBoot, 450);
+      }
+    };
+    bootTimer = setTimeout(step, 250);
+  }
+
+  function finishBoot() {
+    clearTimeout(bootTimer);
+    const screenEl = $("boot-screen");
+    screenEl.classList.add("hide");
+    setTimeout(() => screenEl.classList.add("gone"), 500);
+  }
+
+  $("boot-screen").addEventListener("click", finishBoot); // 點擊跳過
+  $("btn-pwr").addEventListener("click", runBoot);        // PWR 鍵重播
+
   /* ---------- 啟動 ---------- */
+  document.querySelectorAll("[data-freq]").forEach((btn) => {
+    btn.addEventListener("click", () => setFreq(btn.dataset.freq));
+  });
+  runBoot();
   buildReticle();
   setupSearch();
   loadMarket();

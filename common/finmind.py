@@ -56,10 +56,18 @@ def sync_daily_ohlcv(symbols: list[str], days: int = 10) -> None:
 
 
 def ensure_daily_history(symbol: str, min_rows: int = 60, days: int = 200) -> None:
-    """DB 日 K 不足時按需回補（非自選股第一次看圖時觸發）。"""
+    """DB 日 K 不足時按需回補（非自選股第一次看圖、切週/月 K 時觸發）。
+
+    跳過條件：筆數已夠，或最舊資料已達回補起點附近（新上市股票
+    抓不滿 min_rows 是正常的，靠 min(date) 判斷避免每次都重打 API）。"""
     row = db.fetch_one(
-        "SELECT count(*) AS n FROM ohlcv_daily WHERE symbol = %s", (symbol,)
+        "SELECT count(*) AS n, min(date) AS oldest FROM ohlcv_daily WHERE symbol = %s",
+        (symbol,),
     )
     if row and row["n"] >= min_rows:
         return
+    if row and row["n"] and row["oldest"]:
+        cutoff = dt.date.today() - dt.timedelta(days=days - 45)
+        if row["oldest"] <= cutoff:
+            return
     sync_daily_ohlcv([symbol], days=days)

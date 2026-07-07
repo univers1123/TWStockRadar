@@ -1,5 +1,20 @@
-"""技術指標計算（pandas），供規則引擎與圖表 API 共用。"""
+"""技術指標計算與週期重採樣（pandas），供規則引擎與圖表 API 共用。"""
 import pandas as pd
+
+
+def resample_ohlcv(df: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """日 K 重採樣為週 K（'W-FRI'）或月 K（'ME'），
+    date 標籤取該期實際最後交易日，未走完的當週/當月一樣輸出。"""
+    out = df.copy()
+    out["date"] = pd.to_datetime(out["date"])
+    out = out.set_index("date").sort_index()
+    out["last_trade_date"] = out.index
+    agg = out.resample(rule).agg({
+        "open": "first", "high": "max", "low": "min",
+        "close": "last", "volume": "sum", "last_trade_date": "last",
+    }).dropna(subset=["close"])
+    agg["date"] = agg["last_trade_date"].dt.date
+    return agg[["date", "open", "high", "low", "close", "volume"]].reset_index(drop=True)
 
 
 def add_indicators(df: pd.DataFrame) -> pd.DataFrame:

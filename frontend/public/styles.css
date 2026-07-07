@@ -60,16 +60,176 @@
 * { box-sizing: border-box; }
 
 body {
-  margin: 0 auto;
-  max-width: 1560px;
-  padding: 0 1rem 2rem;
-  background: var(--bg);
+  margin: 0;
+  padding: 14px;
+  background: #060705; /* 機殼外的桌面，不隨深淺模式變 */
   color: var(--text-primary);
   font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif;
   font-size: 14px;
 }
 
 .mono { font-family: var(--font-mono); }
+
+/* ---------- 機殼（rugged display bezel，2D 平面） ---------- */
+.console {
+  max-width: 1660px;
+  margin: 0 auto;
+  background: #262920;
+  border: 1px solid #101208;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+}
+.console-mid { display: flex; align-items: stretch; }
+
+.bezel-top, .bezel-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+}
+.bezel-spacer { flex: 1; }
+.brand-plate {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #D8D3C0;
+  background: #1C1E16;
+  border: 1px solid #3C4030;
+  border-radius: 3px;
+  padding: 2px 10px;
+}
+.brand-sub {
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: #6B705A;
+}
+
+/* 面板固定螺絲：平面圓 + 一字槽 */
+.screw {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #14160F;
+  border: 1px solid #3C4030;
+  position: relative;
+  flex: none;
+}
+.screw::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 50%;
+  height: 1px;
+  background: #3C4030;
+  transform: rotate(45deg);
+}
+
+/* 機殼實體按鍵：平面、琥珀刻字 */
+.bezel-side {
+  width: 46px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 6px;
+}
+.bz-btn {
+  width: 34px;
+  height: 26px;
+  background: #14160F;
+  border: 1px solid #3C4030;
+  border-radius: 4px;
+  color: #C9A23A;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+}
+.bz-btn:hover { background: #1C1F15; }
+.bz-btn:active { background: #0E100A; }
+.bz-btn.wide { width: 48px; }
+.bz-btn.on {
+  background: #C9A23A;
+  border-color: #C9A23A;
+  color: #14160F;
+}
+
+/* 螢幕本體：內縮玻璃面 */
+.screen {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  background: var(--bg);
+  border: 2px solid #101208;
+  border-radius: 4px;
+  padding: 0 12px 14px;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .bezel-side { display: none; }
+}
+
+/* ---------- 開機自檢（POST）畫面 ---------- */
+#boot-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: #060705;
+  padding: 2.2rem 2.6rem;
+  cursor: pointer;
+}
+#boot-screen.hide {
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+  pointer-events: none;
+}
+#boot-screen.gone { display: none; }
+#boot-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #8FBE4F;
+  white-space: pre-wrap;
+}
+#boot-text .cursor {
+  display: inline-block;
+  width: 8px;
+  height: 13px;
+  background: #8FBE4F;
+  animation: pulse 0.8s steps(1) infinite;
+  vertical-align: baseline;
+}
+
+/* ---------- K 線週期切換 ---------- */
+.freq-switch { display: inline-flex; }
+.freq-switch button {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 0.1rem 0.55rem;
+  cursor: pointer;
+  margin-left: -1px;
+  border-radius: 0;
+}
+.freq-switch button:first-child {
+  margin-left: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.freq-switch button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.freq-switch button.on {
+  background: var(--radar-scan);
+  border-color: var(--radar-scan);
+  color: var(--bg);
+}
 
 /* ---------- Header：儀表列 ---------- */
 .header {

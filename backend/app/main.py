@@ -13,7 +13,7 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from analysis.backtest import ma_cross_backtest
-from analysis.indicators import add_indicators
+from analysis.indicators import add_indicators, resample_ohlcv
 from common import db, finmind, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
@@ -294,24 +294,40 @@ async def ohlcv(code: str, freq: str = "daily", limit: int = Query(120, le=500))
     return {"symbol": code, "freq": freq, "bars": rows[::-1]}
 
 
+# freq -> (回補判斷最少日K筆數, 回補天數, pandas resample rule)
+FREQ_CONF = {
+    "daily": (60, 200, None),
+    "weekly": (400, 800, "W-FRI"),
+    "monthly": (1000, 1900, "ME"),
+}
+
+
 @app.get("/api/symbols/{code}/indicators")
-async def indicators(code: str, limit: int = Query(120, le=500)) -> dict:
-    await asyncio.to_thread(finmind.ensure_daily_history, code)
+async def indicators(
+    code: str, freq: str = "daily", limit: int = Query(120, le=500)
+) -> dict:
+    if freq not in FREQ_CONF:
+        raise HTTPException(400, "freq 必須是 daily / weekly / monthly")
+    min_rows, days, rule = FREQ_CONF[freq]
+    await asyncio.to_thread(finmind.ensure_daily_history, code, min_rows, days)
+    fetch_rows = limit if rule is None else 1400  # 週/月 K 需要較長日 K 再聚合
     rows = await asyncio.to_thread(
         db.fetch_all,
         """SELECT date, open, high, low, close, volume FROM ohlcv_daily
            WHERE symbol = %s ORDER BY date DESC LIMIT %s""",
-        (code, limit),
+        (code, fetch_rows),
     )
     if not rows:
         raise HTTPException(404, "無日 K 資料")
     df = pd.DataFrame(rows[::-1]).astype(
         {"open": float, "high": float, "low": float, "close": float, "volume": float}
     )
-    out = add_indicators(df)
+    if rule:
+        df = resample_ohlcv(df, rule)
+    out = add_indicators(df).tail(limit).copy()
     out["date"] = out["date"].astype(str)
     records = json.loads(out.to_json(orient="records"))
-    return {"symbol": code, "bars": records}
+    return {"symbol": code, "freq": freq, "bars": records}
 
 
 @app.get("/api/symbols/{code}/institutional")

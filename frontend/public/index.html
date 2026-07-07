@@ -9,130 +9,191 @@
   <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-  <header class="header">
-    <div class="wordmark">
-      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-        <circle cx="10" cy="10" r="9" fill="none" stroke="var(--radar-scan)" stroke-width="1.5"/>
-        <circle cx="10" cy="10" r="4.5" fill="none" stroke="var(--radar-scan)" stroke-width="1"/>
-        <line x1="10" y1="1" x2="10" y2="5" stroke="var(--radar-scan)" stroke-width="1"/>
-        <line x1="10" y1="15" x2="10" y2="19" stroke="var(--radar-scan)" stroke-width="1"/>
-        <line x1="1" y1="10" x2="5" y2="10" stroke="var(--radar-scan)" stroke-width="1"/>
-        <line x1="15" y1="10" x2="19" y2="10" stroke="var(--radar-scan)" stroke-width="1"/>
-        <circle cx="10" cy="10" r="1.2" fill="var(--radar-scan)"/>
-      </svg>
-      <span>TWStockRadar</span>
-      <span class="wordmark-sub">TAIWAN EQUITY FIRE-CONTROL CONSOLE</span>
-    </div>
-    <div class="market-status mono">
-      <span class="led-block"><span id="led-link" class="led off"></span>LINK</span>
-      <span class="led-block"><span id="status-dot" class="led off"></span><span id="status-text">收盤</span></span>
-      <span id="status-time" class="mono clock"></span>
-    </div>
-  </header>
-
-  <section class="metric-cards">
-    <div class="card"><div class="card-label">加權指數 <span class="en">TAIEX</span></div><div class="card-value mono" id="metric-index">—</div><div class="card-sub mono" id="metric-index-chg"></div></div>
-    <div class="card"><div class="card-label">成交量 <span class="en">TURNOVER</span></div><div class="card-value mono" id="metric-volume">—</div><div class="card-sub" id="metric-volume-unit">億元</div></div>
-    <div class="card"><div class="card-label">外資買賣超 <span class="en">FRGN NET</span></div><div class="card-value mono" id="metric-foreign">—</div><div class="card-sub" id="metric-foreign-unit">張（最近交易日）</div></div>
-    <div class="card"><div class="card-label">監控中檔數 <span class="en">TRACKED</span></div><div class="card-value mono" id="metric-count">—</div><div class="card-sub">自選股</div></div>
-  </section>
-
-  <div class="main-grid">
-    <!-- ============ 左欄：雷達 + 自選股管理 + 查詢 ============ -->
-    <aside class="col-side">
-      <div class="panel radar-panel">
-        <div class="panel-hd"><span>監控雷達</span><span class="hd-tag">SCAN 5.0s</span></div>
-        <div class="panel-bd radar-bd">
-          <svg id="radar" width="260" height="260" viewBox="0 0 260 260" role="img" aria-label="自選股雷達監控圖">
-            <g class="radar-static">
-              <circle cx="130" cy="130" r="41" fill="none" stroke="var(--border)"/>
-              <circle cx="130" cy="130" r="78" fill="none" stroke="var(--border)"/>
-              <circle cx="130" cy="130" r="115" fill="none" stroke="var(--border)"/>
-              <line x1="130" y1="15" x2="130" y2="245" stroke="var(--border)"/>
-              <line x1="15" y1="130" x2="245" y2="130" stroke="var(--border)"/>
-              <!-- 瞄準具刻度：外環每 15 度一格 -->
-              <g id="radar-ticks" stroke="var(--border)"></g>
-              <!-- 十字軸 stadia 短刻度 -->
-              <g id="radar-stadia" stroke="var(--text-muted)"></g>
-              <circle cx="130" cy="130" r="1.5" fill="var(--text-muted)"/>
-            </g>
-            <path id="radar-sweep" class="radar-sweep"
-                  d="M 130 130 L 130 15 A 115 115 0 0 1 187.5 30.4 Z"/>
-            <g id="radar-blips"></g>
-          </svg>
-          <p class="radar-legend">● 紅=上漲　● 綠=下跌　圓心距離=成交量</p>
-          <p class="radar-legend">◎ 金色外框 = 系統判斷具潛力（僅供參考，非投資建議）</p>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-hd"><span>自選股清單</span><span class="hd-tag">TGT LIST</span></div>
-        <div class="panel-bd">
-          <div class="search-box">
-            <input type="text" id="search-input" placeholder="輸入代號或名稱查詢加入…" autocomplete="off">
-            <ul class="search-results" id="search-results" hidden></ul>
-          </div>
-          <table class="watchlist" id="watchlist-table">
-            <colgroup><col style="width:19%"><col style="width:27%"><col style="width:26%"><col style="width:20%"><col style="width:8%"></colgroup>
-            <thead>
-              <tr><th>代號</th><th>名稱</th><th class="num">股價</th><th class="num">漲跌%</th><th></th></tr>
-            </thead>
-            <tbody id="watchlist-body"></tbody>
-          </table>
-          <p class="hint">點列可切換 K 線圖；新加入的股票約 30 秒內開始有報價</p>
-        </div>
-      </div>
-    </aside>
-
-    <!-- ============ 中欄：K 線圖 + 重大公告 ============ -->
-    <section class="col-center">
-      <div class="panel chart-panel">
-        <div class="panel-hd">
-          <span id="chart-title">— 日K</span>
-          <span class="chart-quote mono" id="chart-quote"></span>
-          <span class="hd-tag chart-ma-legend">
-            <span style="color:var(--gold-line)">—MA5</span>
-            <span style="color:var(--radar-scan)">—MA20</span>
-            <span style="color:var(--text-muted)">—MA60</span>
-          </span>
-        </div>
-        <div class="panel-bd">
-          <div id="kchart"></div>
-          <p class="chart-signal" id="chart-signal" hidden></p>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-hd"><span>重大公告 <span class="live-dot" title="即時更新中"></span></span><span class="hd-tag">MSG FEED</span></div>
-        <div class="panel-bd">
-          <ul class="announcements" id="announcement-list"></ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ 右欄：熱門股 + 籌碼 ============ -->
-    <aside class="col-side">
-      <div class="panel">
-        <div class="panel-hd"><span>熱門股</span><span class="hd-tag">HI-VOL 20</span></div>
-        <div class="panel-bd">
-          <p class="hint" style="margin:0 0 .4rem">成交量前 20（最近交易日）</p>
-          <ul class="hot-list" id="hot-list"></ul>
-        </div>
-      </div>
-      <div class="panel">
-        <div class="panel-hd"><span>法人籌碼流向</span><span class="hd-tag">INST FLOW</span></div>
-        <div class="panel-bd">
-          <p class="hint" style="margin:0 0 .4rem">最近交易日，三大法人合計買賣超（張）</p>
-          <canvas id="inst-chart" height="240"></canvas>
-        </div>
-      </div>
-    </aside>
+<div class="console">
+  <!-- ============ 機殼：上飾板 ============ -->
+  <div class="bezel-top">
+    <span class="screw" aria-hidden="true"></span>
+    <span class="brand-plate mono">TWSR-2000</span>
+    <span class="brand-sub mono">TAIWAN EQUITY FIRE-CONTROL DISPLAY</span>
+    <span class="bezel-spacer"></span>
+    <span class="brand-sub mono">MIL-STD-810G</span>
+    <span class="screw" aria-hidden="true"></span>
   </div>
 
-  <footer class="footer mono">
-    SRC: TWSE MIS（非官方，延遲數秒）/ TWSE·TPEx OPENAPI / FINMIND ｜ 潛力訊號僅供參考，非投資建議
-  </footer>
+  <div class="console-mid">
+    <!-- ============ 機殼：左按鈕列 ============ -->
+    <div class="bezel-side" aria-hidden="true">
+      <button class="bz-btn" tabindex="-1">F1</button>
+      <button class="bz-btn" tabindex="-1">F2</button>
+      <button class="bz-btn" tabindex="-1">F3</button>
+      <button class="bz-btn" tabindex="-1">F4</button>
+      <button class="bz-btn" tabindex="-1">F5</button>
+      <span class="bezel-spacer"></span>
+      <button class="bz-btn" tabindex="-1">BRT+</button>
+      <button class="bz-btn" tabindex="-1">BRT-</button>
+    </div>
 
-  <script src="app.js"></script>
+    <!-- ============ 螢幕 ============ -->
+    <div class="screen">
+      <header class="header">
+        <div class="wordmark">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="9" fill="none" stroke="var(--radar-scan)" stroke-width="1.5"/>
+            <circle cx="10" cy="10" r="4.5" fill="none" stroke="var(--radar-scan)" stroke-width="1"/>
+            <line x1="10" y1="1" x2="10" y2="5" stroke="var(--radar-scan)" stroke-width="1"/>
+            <line x1="10" y1="15" x2="10" y2="19" stroke="var(--radar-scan)" stroke-width="1"/>
+            <line x1="1" y1="10" x2="5" y2="10" stroke="var(--radar-scan)" stroke-width="1"/>
+            <line x1="15" y1="10" x2="19" y2="10" stroke="var(--radar-scan)" stroke-width="1"/>
+            <circle cx="10" cy="10" r="1.2" fill="var(--radar-scan)"/>
+          </svg>
+          <span>TWStockRadar</span>
+          <span class="wordmark-sub">TAIWAN EQUITY FIRE-CONTROL CONSOLE</span>
+        </div>
+        <div class="market-status mono">
+          <span class="led-block"><span id="led-link" class="led off"></span>LINK</span>
+          <span class="led-block"><span id="status-dot" class="led off"></span><span id="status-text">收盤</span></span>
+          <span id="status-time" class="mono clock"></span>
+        </div>
+      </header>
+
+      <section class="metric-cards">
+        <div class="card"><div class="card-label">加權指數 <span class="en">TAIEX</span></div><div class="card-value mono" id="metric-index">—</div><div class="card-sub mono" id="metric-index-chg"></div></div>
+        <div class="card"><div class="card-label">成交量 <span class="en">TURNOVER</span></div><div class="card-value mono" id="metric-volume">—</div><div class="card-sub" id="metric-volume-unit">億元</div></div>
+        <div class="card"><div class="card-label">外資買賣超 <span class="en">FRGN NET</span></div><div class="card-value mono" id="metric-foreign">—</div><div class="card-sub" id="metric-foreign-unit">張（最近交易日）</div></div>
+        <div class="card"><div class="card-label">監控中檔數 <span class="en">TRACKED</span></div><div class="card-value mono" id="metric-count">—</div><div class="card-sub">自選股</div></div>
+      </section>
+
+      <div class="main-grid">
+        <!-- ============ 左欄：雷達 + 自選股管理 + 查詢 ============ -->
+        <aside class="col-side">
+          <div class="panel radar-panel">
+            <div class="panel-hd"><span>監控雷達</span><span class="hd-tag">SCAN 5.0s</span></div>
+            <div class="panel-bd radar-bd">
+              <svg id="radar" width="260" height="260" viewBox="0 0 260 260" role="img" aria-label="自選股雷達監控圖">
+                <g class="radar-static">
+                  <circle cx="130" cy="130" r="41" fill="none" stroke="var(--border)"/>
+                  <circle cx="130" cy="130" r="78" fill="none" stroke="var(--border)"/>
+                  <circle cx="130" cy="130" r="115" fill="none" stroke="var(--border)"/>
+                  <line x1="130" y1="15" x2="130" y2="245" stroke="var(--border)"/>
+                  <line x1="15" y1="130" x2="245" y2="130" stroke="var(--border)"/>
+                  <g id="radar-ticks" stroke="var(--border)"></g>
+                  <g id="radar-stadia" stroke="var(--text-muted)"></g>
+                  <circle cx="130" cy="130" r="1.5" fill="var(--text-muted)"/>
+                </g>
+                <path id="radar-sweep" class="radar-sweep"
+                      d="M 130 130 L 130 15 A 115 115 0 0 1 187.5 30.4 Z"/>
+                <g id="radar-blips"></g>
+              </svg>
+              <p class="radar-legend">● 紅=上漲　● 綠=下跌　圓心距離=成交量</p>
+              <p class="radar-legend">◎ 金色外框 = 系統判斷具潛力（僅供參考，非投資建議）</p>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-hd"><span>自選股清單</span><span class="hd-tag">TGT LIST</span></div>
+            <div class="panel-bd">
+              <div class="search-box">
+                <input type="text" id="search-input" placeholder="輸入代號或名稱查詢加入…" autocomplete="off">
+                <ul class="search-results" id="search-results" hidden></ul>
+              </div>
+              <table class="watchlist" id="watchlist-table">
+                <colgroup><col style="width:19%"><col style="width:27%"><col style="width:26%"><col style="width:20%"><col style="width:8%"></colgroup>
+                <thead>
+                  <tr><th>代號</th><th>名稱</th><th class="num">股價</th><th class="num">漲跌%</th><th></th></tr>
+                </thead>
+                <tbody id="watchlist-body"></tbody>
+              </table>
+              <p class="hint">點列可切換 K 線圖；新加入的股票約 30 秒內開始有報價</p>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ============ 中欄：K 線圖 + 重大公告 ============ -->
+        <section class="col-center">
+          <div class="panel chart-panel">
+            <div class="panel-hd">
+              <span id="chart-title">— 日K</span>
+              <span class="chart-quote mono" id="chart-quote"></span>
+              <span class="freq-switch mono">
+                <button data-freq="daily" class="on">日</button><button data-freq="weekly">週</button><button data-freq="monthly">月</button>
+              </span>
+              <span class="hd-tag chart-ma-legend">
+                <span style="color:var(--gold-line)">—MA5</span>
+                <span style="color:var(--radar-scan)">—MA20</span>
+                <span style="color:var(--text-muted)">—MA60</span>
+              </span>
+            </div>
+            <div class="panel-bd">
+              <div id="kchart"></div>
+              <p class="chart-signal" id="chart-signal" hidden></p>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-hd"><span>重大公告 <span class="live-dot" title="即時更新中"></span></span><span class="hd-tag">MSG FEED</span></div>
+            <div class="panel-bd">
+              <ul class="announcements" id="announcement-list"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 右欄：熱門股 + 籌碼 ============ -->
+        <aside class="col-side">
+          <div class="panel">
+            <div class="panel-hd"><span>熱門股</span><span class="hd-tag">HI-VOL 20</span></div>
+            <div class="panel-bd">
+              <p class="hint" style="margin:0 0 .4rem">成交量前 20（最近交易日）</p>
+              <ul class="hot-list" id="hot-list"></ul>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-hd"><span>法人籌碼流向</span><span class="hd-tag">INST FLOW</span></div>
+            <div class="panel-bd">
+              <p class="hint" style="margin:0 0 .4rem">最近交易日，三大法人合計買賣超（張）</p>
+              <canvas id="inst-chart" height="240"></canvas>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="footer mono">
+        SRC: TWSE MIS（非官方，延遲數秒）/ TWSE·TPEx OPENAPI / FINMIND ｜ 潛力訊號僅供參考，非投資建議
+      </footer>
+
+      <!-- ============ 開機自檢畫面 ============ -->
+      <div id="boot-screen">
+        <pre id="boot-text" class="mono"></pre>
+      </div>
+    </div>
+
+    <!-- ============ 機殼：右按鈕列 ============ -->
+    <div class="bezel-side" aria-hidden="true">
+      <button class="bz-btn" tabindex="-1">▲</button>
+      <button class="bz-btn" tabindex="-1">▼</button>
+      <button class="bz-btn" tabindex="-1">◄</button>
+      <button class="bz-btn" tabindex="-1">►</button>
+      <button class="bz-btn" tabindex="-1">ENT</button>
+      <span class="bezel-spacer"></span>
+      <button class="bz-btn" tabindex="-1">GAIN</button>
+      <button class="bz-btn" tabindex="-1">CONT</button>
+    </div>
+  </div>
+
+  <!-- ============ 機殼：下按鈕列 ============ -->
+  <div class="bezel-bottom">
+    <span class="screw" aria-hidden="true"></span>
+    <span class="bezel-spacer"></span>
+    <button class="bz-btn wide" tabindex="-1">MENU</button>
+    <button class="bz-btn wide" data-freq="daily" title="日K">DAY</button>
+    <button class="bz-btn wide" data-freq="weekly" title="週K">WK</button>
+    <button class="bz-btn wide" data-freq="monthly" title="月K">MON</button>
+    <button class="bz-btn wide" tabindex="-1">AUTO</button>
+    <button class="bz-btn wide" id="btn-pwr" title="重播開機自檢">PWR</button>
+    <span class="bezel-spacer"></span>
+    <span class="screw" aria-hidden="true"></span>
+  </div>
+</div>
+
+<script src="app.js"></script>
 </body>
 </html>
