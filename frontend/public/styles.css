@@ -59,9 +59,23 @@
 
 * { box-sizing: border-box; }
 
+/* 滾動條：貼合儀器色系（Firefox + WebKit） */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+html, body { height: 100%; }
+
 body {
   margin: 0;
-  padding: 14px;
+  padding: 10px;
+  overflow: hidden; /* 整機貼合視窗，不做頁面捲動；捲動發生在各面板內 */
   background: #060705; /* 機殼外的桌面，不隨深淺模式變 */
   color: var(--text-primary);
   font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif;
@@ -73,6 +87,7 @@ body {
 /* ---------- 機殼（rugged display bezel，2D 平面） ---------- */
 .console {
   max-width: 1660px;
+  height: 100%;
   margin: 0 auto;
   background: #262920;
   border: 1px solid #101208;
@@ -80,7 +95,12 @@ body {
   display: flex;
   flex-direction: column;
 }
-.console-mid { display: flex; align-items: stretch; }
+.console-mid {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
 
 .bezel-top, .bezel-bottom {
   display: flex;
@@ -159,7 +179,7 @@ body {
   color: #14160F;
 }
 
-/* 螢幕本體：內縮玻璃面 */
+/* 螢幕本體：內縮玻璃面，內容以 flex 直向填滿、不產生頁面捲動 */
 .screen {
   flex: 1;
   min-width: 0;
@@ -167,11 +187,20 @@ body {
   background: var(--bg);
   border: 2px solid #101208;
   border-radius: 4px;
-  padding: 0 12px 14px;
+  padding: 0 12px 10px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 @media (max-width: 900px) {
   .bezel-side { display: none; }
+}
+/* 視窗太矮或窄版單欄時退回頁面捲動，避免內容擠壞 */
+@media (max-height: 620px), (max-width: 1150px) {
+  body { overflow: auto; }
+  .console { height: auto; min-height: 100%; }
+  .screen { overflow: visible; }
+  .main-grid { flex: none; }
 }
 
 /* ---------- 開機自檢（POST）畫面 ---------- */
@@ -326,12 +355,14 @@ body {
 .card-sub.up { color: var(--up-text); }
 .card-sub.down { color: var(--down-text); }
 
-/* ---------- 三欄主格線 ---------- */
+/* ---------- 三欄主格線：填滿剩餘高度 ---------- */
 .main-grid {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr) 330px;
   gap: 0.6rem;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
 @media (max-width: 1150px) {
   .main-grid { grid-template-columns: minmax(0, 1fr); }
@@ -341,6 +372,7 @@ body {
   flex-direction: column;
   gap: 0.6rem;
   min-width: 0;
+  min-height: 0;
 }
 
 /* ---------- 面板：儀器模組（標題條 + 螢幕區） ---------- */
@@ -348,6 +380,23 @@ body {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* .fill：吃掉欄內剩餘高度，內容在面板裡捲動 */
+.panel.fill { flex: 1; }
+.panel.fill .panel-bd {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 公告面板固定占中欄約三成 */
+.panel.msg-panel { flex: 0 0 30%; }
+.panel.msg-panel .panel-bd {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .panel-hd {
   display: flex;
@@ -513,13 +562,21 @@ body {
 .remove-btn:hover { color: var(--up-border); }
 .hint { font-size: 11px; color: var(--text-muted); margin: 0.5rem 0 0; }
 
-/* ---------- K 線圖 ---------- */
+/* ---------- K 線圖：吃掉中欄剩餘高度，圖表隨視窗伸縮 ---------- */
 .chart-panel .panel-hd { flex-wrap: wrap; }
+.chart-panel .panel-bd {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* 圖表本身不捲動 */
+}
 .chart-quote { font-size: 12px; font-weight: 400; }
 .chart-quote.up { color: var(--up-text); }
 .chart-quote.down { color: var(--down-text); }
 .chart-ma-legend { display: flex; gap: 0.6rem; }
-#kchart { width: 100%; height: 440px; }
+#kchart { width: 100%; flex: 1; min-height: 200px; }
+@media (max-width: 1150px) {
+  #kchart { min-height: 380px; } /* 單欄模式下面板不再撐高，給固定高度 */
+}
 .chart-signal {
   margin: 0.6rem 0 0;
   font-size: 12px;
@@ -531,8 +588,6 @@ body {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 340px;
-  overflow-y: auto;
 }
 .hot-list li {
   display: flex;
@@ -587,8 +642,6 @@ body {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 260px;
-  overflow-y: auto;
 }
 .announcements li {
   border-left: 2px solid var(--radar-scan);
@@ -610,11 +663,12 @@ body {
 }
 
 .footer {
-  margin-top: 1rem;
+  margin-top: 0.5rem;
   font-size: 11px;
   color: var(--text-muted);
   text-align: center;
   letter-spacing: 0.08em;
+  flex: none;
 }
 
 .empty-hint {
