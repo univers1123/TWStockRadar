@@ -7,13 +7,14 @@ import contextlib
 import json
 import logging
 
+import httpx
 import pandas as pd
 import redis.asyncio as aioredis
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from analysis.backtest import ma_cross_backtest
 from analysis.indicators import add_indicators
-from common import db, settings
+from common import db, finmind, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
 log = logging.getLogger("backend")
@@ -134,6 +135,63 @@ async def quotes(user: str = "default") -> dict:
     return {"user": user, "quotes": quote_list}
 
 
+# ---------- 熱門股 / 股票查詢 ----------
+
+HOT_URL = "https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX20"
+HOT_CACHE_SECONDS = 600
+
+
+@app.get("/api/hot")
+async def hot_stocks() -> dict:
+    """上市成交量前 20（TWSE OpenAPI，收盤後更新），Redis 快取 10 分鐘。"""
+    cached = await redis_client.get("hot:list")
+    if cached:
+        return json.loads(cached)
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(HOT_URL, headers={"User-Agent": "Mozilla/5.0"})
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception:
+        log.exception("MI_INDEX20 取得失敗")
+        return {"date": None, "stocks": []}
+
+    stocks = []
+    for item in data:
+        try:
+            close = float(item["ClosingPrice"])
+            change = float(item.get("Change") or 0)
+            if item.get("Dir") == "-":
+                change = -change
+            prev = close - change
+            stocks.append({
+                "rank": int(item["Rank"]),
+                "symbol": item["Code"],
+                "name": item["Name"],
+                "close": close,
+                "change": round(change, 2),
+                "change_pct": round(change / prev * 100, 2) if prev else 0.0,
+                "volume": int(item["TradeVolume"]) // 1000,  # 股 -> 張
+            })
+        except (KeyError, ValueError):
+            continue
+    result = {"date": data[0].get("Date") if data else None, "stocks": stocks}
+    await redis_client.set("hot:list", json.dumps(result), ex=HOT_CACHE_SECONDS)
+    return result
+
+
+@app.get("/api/stocks/search")
+async def search_stocks(q: str = Query(..., min_length=1, max_length=20)) -> dict:
+    rows = await asyncio.to_thread(
+        db.fetch_all,
+        """SELECT symbol, name, market FROM stocks
+           WHERE symbol ILIKE %s OR name ILIKE %s
+           ORDER BY (symbol = %s) DESC, length(symbol), symbol LIMIT 20""",
+        (f"{q}%", f"%{q}%", q),
+    )
+    return {"query": q, "results": rows}
+
+
 # ---------- watchlist ----------
 
 @app.get("/api/watchlist/{user}")
@@ -141,10 +199,26 @@ async def get_watchlist(user: str) -> dict:
     return {"user": user, "symbols": await _user_symbols(user)}
 
 
+def _seed_defaults(user: str) -> None:
+    """使用者首次增刪自選股時，先把預設清單種進 DB，
+    避免 fallback 清單在第一次操作後整批消失。"""
+    row = db.fetch_one(
+        "SELECT 1 AS x FROM watchlists WHERE user_name = %s LIMIT 1", (user,)
+    )
+    if row:
+        return
+    db.execute_many(
+        """INSERT INTO watchlists (user_name, symbol, market) VALUES (%s, %s, %s)
+           ON CONFLICT (user_name, symbol) DO NOTHING""",
+        [(user, s, m) for m, s in settings.DEFAULT_SYMBOLS],
+    )
+
+
 @app.post("/api/watchlist/{user}/{symbol}")
 async def add_watch(user: str, symbol: str, market: str = "tse") -> dict:
     if market not in ("tse", "otc"):
         raise HTTPException(400, "market 必須是 tse 或 otc")
+    await asyncio.to_thread(_seed_defaults, user)
     await asyncio.to_thread(
         db.execute,
         """INSERT INTO watchlists (user_name, symbol, market) VALUES (%s, %s, %s)
@@ -156,6 +230,7 @@ async def add_watch(user: str, symbol: str, market: str = "tse") -> dict:
 
 @app.delete("/api/watchlist/{user}/{symbol}")
 async def remove_watch(user: str, symbol: str) -> dict:
+    await asyncio.to_thread(_seed_defaults, user)
     await asyncio.to_thread(
         db.execute,
         "DELETE FROM watchlists WHERE user_name = %s AND symbol = %s",
@@ -169,6 +244,8 @@ async def remove_watch(user: str, symbol: str) -> dict:
 @app.get("/api/symbols/{code}/ohlcv")
 async def ohlcv(code: str, freq: str = "daily", limit: int = Query(120, le=500)) -> dict:
     if freq == "daily":
+        # 非自選股（熱門股/查詢點進來）DB 可能沒資料，按需回補
+        await asyncio.to_thread(finmind.ensure_daily_history, code)
         rows = await asyncio.to_thread(
             db.fetch_all,
             """SELECT date, open, high, low, close, volume FROM ohlcv_daily
@@ -189,6 +266,7 @@ async def ohlcv(code: str, freq: str = "daily", limit: int = Query(120, le=500))
 
 @app.get("/api/symbols/{code}/indicators")
 async def indicators(code: str, limit: int = Query(120, le=500)) -> dict:
+    await asyncio.to_thread(finmind.ensure_daily_history, code)
     rows = await asyncio.to_thread(
         db.fetch_all,
         """SELECT date, open, high, low, close, volume FROM ohlcv_daily

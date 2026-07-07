@@ -22,7 +22,7 @@ TAIPEI = ZoneInfo(settings.TZ)
 # 大盤指數固定查詢：加權指數 / 櫃買指數
 INDEX_CHANNELS = ["tse_t00.tw", "otc_o00.tw"]
 OFF_HOURS_INTERVAL = 60
-SYMBOL_REFRESH_INTERVAL = 60
+SYMBOL_REFRESH_INTERVAL = 20  # 自選股增刪後最慢 20 秒反映到輪詢
 
 
 def _f(value) -> float | None:

@@ -1,23 +1,34 @@
 /* TWStockRadar dashboard
-   即時報價走 WebSocket 推播，其餘資料（籌碼、公告、訊號）定時輪詢。 */
+   即時報價走 WebSocket 推播；K 線 / 熱門股 / 籌碼 / 公告走 REST。 */
 (() => {
   const USER = new URLSearchParams(location.search).get("user") || "default";
   const state = {
     quotes: new Map(),   // symbol -> quote（含 signal）
     order: [],           // 雷達/表格顯示順序（依自選清單）
+    names: new Map(),    // symbol -> 名稱（來自 quotes / hot / search）
+    selected: null,      // 目前 K 線圖股票
     marketOpen: false,
   };
   let instChart = null;
+  let kChart = null;
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n, digits = 2) =>
     n == null ? "—" : Number(n).toLocaleString("zh-Hant", {
       minimumFractionDigits: digits, maximumFractionDigits: digits,
     });
-  const goldColor = () =>
-    matchMedia("(prefers-color-scheme: dark)").matches ? "#BA7517" : "#EF9F27";
   const cssVar = (name) =>
     getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const goldColor = () => cssVar("--gold");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+
+  async function getJSON(url) {
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`${url} -> ${resp.status}`);
+    return resp.json();
+  }
 
   /* ---------- Header 狀態 ---------- */
   function renderStatus(open, lastUpdate) {
@@ -45,10 +56,6 @@
     renderStatus(m.status === "open", m.last_update);
   }
 
-  function renderMetricsFromQuotes() {
-    $("metric-count").textContent = state.order.length;
-  }
-
   /* ---------- 雷達 ---------- */
   const SVG_NS = "http://www.w3.org/2000/svg";
   function renderRadar() {
@@ -71,6 +78,7 @@
       blip.setAttribute("cy", cy);
       blip.setAttribute("r", r);
       blip.setAttribute("fill", up ? cssVar("--up-border") : cssVar("--down-border"));
+      blip.addEventListener("click", () => selectStock(q.symbol, q.name));
       const title = document.createElementNS(SVG_NS, "title");
       title.textContent = `${q.symbol} ${q.name || ""} ${q.change_pct >= 0 ? "+" : ""}${fmt(q.change_pct)}%`;
       blip.appendChild(title);
@@ -95,30 +103,210 @@
     const tbody = $("watchlist-body");
     tbody.replaceChildren();
     for (const sym of state.order) {
-      const q = state.quotes.get(sym);
-      if (!q) continue;
+      const q = state.quotes.get(sym) || { symbol: sym, name: state.names.get(sym) || "" };
       const tr = document.createElement("tr");
+      if (sym === state.selected) tr.className = "selected";
       const up = (q.change ?? 0) > 0;
       const down = (q.change ?? 0) < 0;
       const cls = up ? "up" : down ? "down" : "";
-      const sig = q.signal && q.signal.tier === "gold"
-        ? `<span class="signal-badge" title="${esc(q.signal.reason)}（score ${q.signal.score}，僅供參考）">◎ ${q.signal.score}</span>`
+      const gold = q.signal && q.signal.tier === "gold"
+        ? `<span class="signal-badge" title="${esc(q.signal.reason)}（score ${q.signal.score}，僅供參考）">◎</span>`
         : "";
+      // 表格空間有限，股價不加千分位避免截斷
+      const price = q.price == null ? "—" : Number(q.price).toFixed(2);
       tr.innerHTML =
         `<td class="ticker">${esc(q.symbol)}</td>` +
-        `<td>${esc(q.name || "")}</td>` +
-        `<td class="num">${fmt(q.price)}</td>` +
-        `<td class="num ${cls}">${q.change_pct >= 0 ? "+" : ""}${fmt(q.change_pct)}%</td>` +
-        `<td class="num">${fmt(q.volume, 0)}</td>` +
-        `<td>${sig}</td>`;
+        `<td>${gold}${esc(q.name || "")}</td>` +
+        `<td class="num">${price}</td>` +
+        `<td class="num ${cls}">${q.change_pct != null ? (q.change_pct >= 0 ? "+" : "") + Number(q.change_pct).toFixed(2) : "—"}</td>` +
+        `<td><button class="remove-btn" title="移除自選" data-sym="${esc(q.symbol)}">✕</button></td>`;
+      tr.addEventListener("click", (ev) => {
+        if (ev.target.closest(".remove-btn")) return;
+        selectStock(q.symbol, q.name);
+      });
       tbody.appendChild(tr);
+    }
+    tbody.querySelectorAll(".remove-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await fetch(`/api/watchlist/${encodeURIComponent(USER)}/${encodeURIComponent(btn.dataset.sym)}`,
+                    { method: "DELETE" });
+        await loadQuotes();
+      });
+    });
+    $("metric-count").textContent = state.order.length;
+  }
+
+  /* ---------- 查詢加入 ---------- */
+  function setupSearch() {
+    const input = $("search-input");
+    const box = $("search-results");
+    let timer = null;
+
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (!q) { box.hidden = true; return; }
+      timer = setTimeout(async () => {
+        try {
+          const data = await getJSON(`/api/stocks/search?q=${encodeURIComponent(q)}`);
+          box.replaceChildren();
+          if (!data.results.length) {
+            box.innerHTML = '<li class="empty">查無符合的股票</li>';
+          }
+          for (const r of data.results) {
+            const li = document.createElement("li");
+            li.innerHTML =
+              `<span class="code">${esc(r.symbol)}</span><span>${esc(r.name)}</span>` +
+              `<span class="mkt">${r.market === "otc" ? "上櫃" : "上市"}</span>` +
+              `<button class="add-btn">＋ 加入</button>`;
+            li.querySelector(".add-btn").addEventListener("click", async (ev) => {
+              ev.stopPropagation();
+              await fetch(`/api/watchlist/${encodeURIComponent(USER)}/${encodeURIComponent(r.symbol)}?market=${r.market}`,
+                          { method: "POST" });
+              state.names.set(r.symbol, r.name);
+              box.hidden = true;
+              input.value = "";
+              await loadQuotes();
+              selectStock(r.symbol, r.name);
+            });
+            li.addEventListener("click", () => {
+              box.hidden = true;
+              selectStock(r.symbol, r.name);
+            });
+            box.appendChild(li);
+          }
+          box.hidden = false;
+        } catch (e) { console.warn("查詢失敗", e); }
+      }, 300);
+    });
+    document.addEventListener("click", (ev) => {
+      if (!ev.target.closest(".search-box")) box.hidden = true;
+    });
+  }
+
+  /* ---------- K 線圖 ---------- */
+  async function selectStock(symbol, name) {
+    if (name) state.names.set(symbol, name);
+    state.selected = symbol;
+    renderTable();
+    const title = `${symbol} ${state.names.get(symbol) || ""} 日K`;
+    $("chart-title").textContent = title;
+    $("chart-quote").textContent = "載入中…";
+    $("chart-quote").className = "chart-quote mono";
+    $("chart-signal").hidden = true;
+    try {
+      // 非自選股第一次載入會觸發後端向 FinMind 回補，可能需要數秒
+      const data = await getJSON(`/api/symbols/${encodeURIComponent(symbol)}/indicators?limit=120`);
+      renderKChart(data.bars);
+      const last = data.bars[data.bars.length - 1];
+      const prev = data.bars[data.bars.length - 2];
+      if (last && prev) {
+        const chg = last.close - prev.close;
+        const pct = prev.close ? (chg / prev.close) * 100 : 0;
+        const el = $("chart-quote");
+        el.textContent = `收 ${fmt(last.close)}　${chg >= 0 ? "+" : ""}${fmt(chg)} (${fmt(pct)}%)　${last.date}`;
+        el.className = "chart-quote mono " + (chg > 0 ? "up" : chg < 0 ? "down" : "");
+      }
+      const q = state.quotes.get(symbol);
+      if (q && q.signal) {
+        $("chart-signal").textContent =
+          `◎ 潛力訊號 score ${q.signal.score}｜${q.signal.reason}（僅供參考，非投資建議）`;
+        $("chart-signal").hidden = false;
+      }
+    } catch (e) {
+      $("chart-quote").textContent = "載入失敗（此股票可能無歷史資料）";
+      console.warn("K線載入失敗", e);
     }
   }
 
-  function esc(s) {
-    return String(s ?? "").replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-    }[c]));
+  function renderKChart(bars) {
+    const el = $("kchart");
+    if (kChart) { kChart.remove(); kChart = null; }
+    el.replaceChildren();
+
+    kChart = LightweightCharts.createChart(el, {
+      autoSize: true,
+      layout: {
+        background: { type: "solid", color: "transparent" },
+        textColor: cssVar("--text-secondary"),
+        fontFamily: cssVar("--font-mono"),
+      },
+      grid: {
+        vertLines: { color: cssVar("--border") },
+        horzLines: { color: cssVar("--border") },
+      },
+      rightPriceScale: { borderColor: cssVar("--border") },
+      timeScale: { borderColor: cssVar("--border") },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    });
+
+    const up = cssVar("--up-border");
+    const down = cssVar("--down-border");
+    // 紅漲綠跌（台股慣例）
+    const candles = kChart.addCandlestickSeries({
+      upColor: up, downColor: down,
+      borderUpColor: up, borderDownColor: down,
+      wickUpColor: up, wickDownColor: down,
+    });
+    candles.setData(bars.map((b) => ({
+      time: b.date, open: b.open, high: b.high, low: b.low, close: b.close,
+    })));
+
+    const volume = kChart.addHistogramSeries({
+      priceScaleId: "vol",
+      priceFormat: { type: "volume" },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    kChart.priceScale("vol").applyOptions({
+      scaleMargins: { top: 0.82, bottom: 0 },
+      visible: false,
+    });
+    volume.setData(bars.map((b, i) => ({
+      time: b.date,
+      value: b.volume,
+      color: (i > 0 && b.close < bars[i - 1].close) ? down : up,
+    })));
+
+    const maDefs = [
+      ["ma5", "#EF9F27"], ["ma20", "#1D9E75"], ["ma60", cssVar("--text-muted")],
+    ];
+    for (const [key, color] of maDefs) {
+      const line = kChart.addLineSeries({
+        color, lineWidth: 1,
+        lastValueVisible: false, priceLineVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      line.setData(bars.filter((b) => b[key] != null)
+        .map((b) => ({ time: b.date, value: b[key] })));
+    }
+    kChart.timeScale().fitContent();
+  }
+
+  /* ---------- 熱門股 ---------- */
+  async function loadHot() {
+    try {
+      const data = await getJSON("/api/hot");
+      const ul = $("hot-list");
+      ul.replaceChildren();
+      if (!data.stocks.length) {
+        ul.innerHTML = '<li class="empty-hint" style="border:none;cursor:default">暫無資料</li>';
+        return;
+      }
+      for (const s of data.stocks) {
+        state.names.set(s.symbol, s.name);
+        const li = document.createElement("li");
+        const cls = s.change > 0 ? "up" : s.change < 0 ? "down" : "";
+        li.innerHTML =
+          `<span class="rank">${s.rank}</span>` +
+          `<span class="code">${esc(s.symbol)}</span>` +
+          `<span class="name">${esc(s.name)}</span>` +
+          `<span class="chg ${cls}">${s.change_pct >= 0 ? "+" : ""}${fmt(s.change_pct)}%</span>` +
+          `<span class="vol">${fmt(s.volume, 0)}張</span>`;
+        li.addEventListener("click", () => selectStock(s.symbol, s.name));
+        ul.appendChild(li);
+      }
+    } catch (e) { console.warn("熱門股載入失敗", e); }
   }
 
   /* ---------- 法人籌碼長條圖 ---------- */
@@ -165,7 +353,7 @@
     const ul = $("announcement-list");
     ul.replaceChildren();
     if (!items.length) {
-      ul.innerHTML = '<li class="empty-hint" style="border:none">尚無公告資料（等收盤批次或 MOPS 更新）</li>';
+      ul.innerHTML = '<li class="empty-hint" style="border:none">尚無公告資料（等收盤批次或盤中更新）</li>';
       return;
     }
     for (const a of items) {
@@ -179,19 +367,20 @@
   }
 
   /* ---------- 資料載入 ---------- */
-  async function getJSON(url) {
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error(`${url} -> ${resp.status}`);
-    return resp.json();
-  }
-
   async function loadQuotes() {
     const data = await getJSON(`/api/quotes?user=${encodeURIComponent(USER)}`);
-    state.order = data.quotes.map((q) => q.symbol);
-    for (const q of data.quotes) state.quotes.set(q.symbol, q);
-    renderMetricsFromQuotes();
+    const listed = await getJSON(`/api/watchlist/${encodeURIComponent(USER)}`);
+    // 順序以自選清單為準；剛加入還沒報價的也要出現在表格
+    state.order = listed.symbols.map((w) => w.symbol);
+    for (const q of data.quotes) {
+      state.quotes.set(q.symbol, q);
+      if (q.name) state.names.set(q.symbol, q.name);
+    }
     renderRadar();
     renderTable();
+    if (!state.selected && state.order.length) {
+      selectStock(state.order[0]);
+    }
   }
 
   async function loadSlow() {
@@ -228,10 +417,9 @@
           // 推播不含訊號欄位，保留輪詢取得的 signal
           if (prev && prev.signal) q.signal = prev.signal;
           state.quotes.set(q.symbol, q);
-          if (!state.order.includes(q.symbol)) state.order.push(q.symbol);
+          if (q.name) state.names.set(q.symbol, q.name);
         }
         renderStatus(msg.market_open, new Date().toISOString());
-        renderMetricsFromQuotes();
         renderRadar();
         renderTable();
       } catch { /* 忽略非 JSON 訊息 */ }
@@ -247,11 +435,14 @@
   }
 
   /* ---------- 啟動 ---------- */
+  setupSearch();
   loadMarket();
   loadQuotes().catch((e) => console.warn("報價載入失敗", e));
+  loadHot();
   loadSlow();
   connectWS();
   setInterval(loadMarket, 30000);
   setInterval(loadQuotes, 60000);   // 補訊號欄位與名稱（WS 只推報價）
+  setInterval(loadHot, 600000);
   setInterval(loadSlow, 300000);
 })();

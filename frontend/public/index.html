@@ -6,6 +6,7 @@
   <title>TWStockRadar — 台股即時戰情室</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
   <header class="header">
@@ -31,48 +32,80 @@
     <div class="card"><div class="card-label">監控中檔數</div><div class="card-value mono" id="metric-count">—</div><div class="card-sub">自選股</div></div>
   </section>
 
-  <section class="radar-section">
-    <svg id="radar" width="260" height="260" viewBox="0 0 260 260" role="img" aria-label="自選股雷達監控圖">
-      <g class="radar-static">
-        <circle cx="130" cy="130" r="41" fill="none" stroke="var(--border)"/>
-        <circle cx="130" cy="130" r="78" fill="none" stroke="var(--border)"/>
-        <circle cx="130" cy="130" r="115" fill="none" stroke="var(--border)"/>
-        <line x1="130" y1="15" x2="130" y2="245" stroke="var(--border)"/>
-        <line x1="15" y1="130" x2="245" y2="130" stroke="var(--border)"/>
-      </g>
-      <path id="radar-sweep" class="radar-sweep"
-            d="M 130 130 L 130 15 A 115 115 0 0 1 187.5 30.4 Z"
-            fill="#1D9E75" fill-opacity="0.18"/>
-      <g id="radar-blips"></g>
-    </svg>
-    <p class="radar-legend">● 紅=上漲　● 綠=下跌　圓心距離=成交量　◎ 金框=潛力訊號（僅供參考）</p>
-    <p class="radar-legend">◎ 金色外框 = 系統判斷具潛力（僅供參考，非投資建議）</p>
-  </section>
+  <div class="main-grid">
+    <!-- ============ 左欄：雷達 + 自選股管理 + 查詢 ============ -->
+    <aside class="col-side">
+      <div class="panel radar-panel">
+        <svg id="radar" width="260" height="260" viewBox="0 0 260 260" role="img" aria-label="自選股雷達監控圖">
+          <g class="radar-static">
+            <circle cx="130" cy="130" r="41" fill="none" stroke="var(--border)"/>
+            <circle cx="130" cy="130" r="78" fill="none" stroke="var(--border)"/>
+            <circle cx="130" cy="130" r="115" fill="none" stroke="var(--border)"/>
+            <line x1="130" y1="15" x2="130" y2="245" stroke="var(--border)"/>
+            <line x1="15" y1="130" x2="245" y2="130" stroke="var(--border)"/>
+          </g>
+          <path id="radar-sweep" class="radar-sweep"
+                d="M 130 130 L 130 15 A 115 115 0 0 1 187.5 30.4 Z"
+                fill="#1D9E75" fill-opacity="0.18"/>
+          <g id="radar-blips"></g>
+        </svg>
+        <p class="radar-legend">● 紅=上漲　● 綠=下跌　圓心距離=成交量</p>
+        <p class="radar-legend">◎ 金色外框 = 系統判斷具潛力（僅供參考，非投資建議）</p>
+      </div>
 
-  <section class="watchlist-section">
-    <h2 class="section-title">自選股清單</h2>
-    <table class="watchlist" id="watchlist-table">
-      <colgroup><col style="width:12%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:18%"><col style="width:16%"></colgroup>
-      <thead>
-        <tr><th>代號</th><th>名稱</th><th class="num">股價</th><th class="num">漲跌幅</th><th class="num">成交量(張)</th><th>訊號</th></tr>
-      </thead>
-      <tbody id="watchlist-body"></tbody>
-    </table>
-  </section>
+      <div class="panel">
+        <h2 class="section-title">自選股清單</h2>
+        <div class="search-box">
+          <input type="text" id="search-input" placeholder="輸入代號或名稱查詢加入…" autocomplete="off">
+          <ul class="search-results" id="search-results" hidden></ul>
+        </div>
+        <table class="watchlist" id="watchlist-table">
+          <colgroup><col style="width:19%"><col style="width:27%"><col style="width:26%"><col style="width:20%"><col style="width:8%"></colgroup>
+          <thead>
+            <tr><th>代號</th><th>名稱</th><th class="num">股價</th><th class="num">漲跌%</th><th></th></tr>
+          </thead>
+          <tbody id="watchlist-body"></tbody>
+        </table>
+        <p class="hint">點列可切換 K 線圖；新加入的股票約 30 秒內開始有報價</p>
+      </div>
+    </aside>
 
-  <section class="bottom-grid">
-    <div class="panel">
-      <h2 class="section-title">法人籌碼流向（最近交易日，合計買賣超）</h2>
-      <canvas id="inst-chart" height="280"></canvas>
-    </div>
-    <div class="panel">
-      <h2 class="section-title">重大公告 <span class="live-dot" title="即時更新中"></span></h2>
-      <ul class="announcements" id="announcement-list"></ul>
-    </div>
-  </section>
+    <!-- ============ 中欄：K 線圖 ============ -->
+    <section class="col-center">
+      <div class="panel chart-panel">
+        <div class="chart-header">
+          <h2 class="section-title" id="chart-title">— 日K</h2>
+          <span class="chart-quote mono" id="chart-quote"></span>
+          <span class="chart-ma-legend">
+            <span style="color:#EF9F27">— MA5</span>
+            <span style="color:#1D9E75">— MA20</span>
+            <span style="color:var(--text-muted)">— MA60</span>
+          </span>
+        </div>
+        <div id="kchart"></div>
+        <p class="chart-signal" id="chart-signal" hidden></p>
+      </div>
+    </section>
+
+    <!-- ============ 右欄：熱門股 + 籌碼 + 公告 ============ -->
+    <aside class="col-side">
+      <div class="panel">
+        <h2 class="section-title">熱門股 <span class="title-note">成交量前 20（最近交易日）</span></h2>
+        <ul class="hot-list" id="hot-list"></ul>
+      </div>
+      <div class="panel">
+        <h2 class="section-title">法人籌碼流向 <span class="title-note">最近交易日合計</span></h2>
+        <canvas id="inst-chart" height="240"></canvas>
+      </div>
+      <div class="panel">
+        <h2 class="section-title">重大公告 <span class="live-dot" title="即時更新中"></span></h2>
+        <ul class="announcements" id="announcement-list"></ul>
+      </div>
+    </aside>
+  </div>
 
   <footer class="footer">
-    資料來源：TWSE MIS（非官方，延遲數秒）/ FinMind / MOPS。潛力訊號僅供參考，非投資建議。
+    資料來源：TWSE MIS（非官方，延遲數秒）/ TWSE·TPEx OpenAPI / FinMind。潛力訊號僅供參考，非投資建議。
   </footer>
 
   <script src="app.js"></script>

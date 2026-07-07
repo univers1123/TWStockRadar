@@ -53,7 +53,7 @@
 
 body {
   margin: 0 auto;
-  max-width: 1080px;
+  max-width: 1560px;
   padding: 0 1rem 2rem;
   background: var(--bg);
   color: var(--text-primary);
@@ -127,16 +127,46 @@ body {
 .card-sub.up { color: var(--up-text); }
 .card-sub.down { color: var(--down-text); }
 
-/* ---------- 雷達監控圖 ---------- */
-.radar-section {
+/* ---------- 三欄主格線 ---------- */
+.main-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 330px;
+  gap: 0.75rem;
+  align-items: start;
+}
+@media (max-width: 1150px) {
+  .main-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.col-side, .col-center {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.panel {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1rem;
-  margin-bottom: 1rem;
+}
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+.title-note {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 0.3rem;
+}
+
+/* ---------- 雷達監控圖 ---------- */
+.radar-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .radar-sweep {
   transform-origin: 130px 130px;
@@ -150,6 +180,7 @@ body {
   margin: 0.5rem 0 0;
   font-size: 12px;
   color: var(--text-secondary);
+  text-align: center;
 }
 .blip-gold {
   animation: gold-pulse 2s ease-in-out infinite;
@@ -158,27 +189,76 @@ body {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }
 }
+#radar-blips circle { cursor: pointer; }
 
-/* ---------- 自選股表格 ---------- */
-.watchlist-section {
+/* ---------- 查詢框 ---------- */
+.search-box { position: relative; margin-bottom: 0.6rem; }
+.search-box input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: none;
+}
+.search-box input:focus { border-color: var(--radar-scan); }
+.search-results {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1rem;
-  margin-bottom: 1rem;
+  max-height: 260px;
+  overflow-y: auto;
 }
-.section-title {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 0.75rem;
+.search-results li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
 }
+.search-results li:hover { background: var(--bg); }
+.search-results .code { font-family: var(--font-mono); color: var(--text-muted); }
+.search-results .mkt {
+  font-size: 11px;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 0.25rem;
+}
+.search-results .add-btn {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--radar-scan);
+  background: none;
+  border: 1px solid var(--radar-scan);
+  border-radius: 4px;
+  padding: 0.1rem 0.45rem;
+  cursor: pointer;
+}
+.search-results .empty { color: var(--text-muted); cursor: default; }
+.search-results .empty:hover { background: none; }
+
+/* ---------- 自選股表格 ---------- */
 .watchlist {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
 }
 .watchlist th, .watchlist td {
-  padding: 0.4rem 0.5rem;
+  padding: 0.35rem 0.35rem;
   border-bottom: 1px solid var(--border);
   text-align: left;
   overflow: hidden;
@@ -200,27 +280,105 @@ body {
 }
 .watchlist td.up { color: var(--up-text); }
 .watchlist td.down { color: var(--down-text); }
+.watchlist tbody tr { cursor: pointer; }
+.watchlist tbody tr:hover td { background: var(--bg); }
+.watchlist tbody tr.selected td { background: var(--bg); }
+.watchlist tbody tr.selected td.ticker { color: var(--radar-scan); }
 .signal-badge {
   font-size: 12px;
   color: var(--gold);
   cursor: help;
 }
+.remove-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+.remove-btn:hover { color: var(--up-border); }
+.hint { font-size: 11px; color: var(--text-muted); margin: 0.5rem 0 0; }
 
-/* ---------- 下方雙欄 ---------- */
-.bottom-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* ---------- K 線圖 ---------- */
+.chart-panel { min-height: 520px; }
+.chart-header {
+  display: flex;
+  align-items: baseline;
   gap: 0.75rem;
+  flex-wrap: wrap;
 }
-@media (max-width: 720px) {
-  .bottom-grid { grid-template-columns: minmax(0, 1fr); }
+.chart-header .section-title { margin-bottom: 0.5rem; }
+.chart-quote { font-size: 13px; }
+.chart-quote.up { color: var(--up-text); }
+.chart-quote.down { color: var(--down-text); }
+.chart-ma-legend {
+  margin-left: auto;
+  font-size: 11px;
+  display: flex;
+  gap: 0.6rem;
 }
-.panel {
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem;
+#kchart { width: 100%; height: 440px; }
+.chart-signal {
+  margin: 0.6rem 0 0;
+  font-size: 12px;
+  color: var(--gold);
 }
+.chart-loading {
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 2rem 0;
+  text-align: center;
+}
+
+/* ---------- 熱門股 ---------- */
+.hot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.hot-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+}
+.hot-list li:hover { background: var(--bg); }
+.hot-list .rank {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  width: 1.4em;
+  text-align: right;
+}
+.hot-list .code { font-family: var(--font-mono); color: var(--text-muted); }
+.hot-list .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hot-list .chg {
+  margin-left: auto;
+  font-family: var(--font-mono);
+}
+.hot-list .vol {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  width: 5.5em;
+  text-align: right;
+}
+.hot-list .up { color: var(--up-text); }
+.hot-list .down { color: var(--down-text); }
+
+/* ---------- 公告 ---------- */
 .live-dot {
   width: 7px;
   height: 7px;

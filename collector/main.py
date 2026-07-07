@@ -29,7 +29,7 @@ def daily_batch() -> None:
     """收盤批次：日 K → 籌碼 → 財報 → 公告 → 潛力訊號。"""
     symbols = _symbols()
     log.info("收盤批次開始，%d 檔", len(symbols))
-    finmind.sync_stock_names(symbols)
+    finmind.sync_stock_info()
     finmind.sync_daily_ohlcv(symbols)
     finmind.sync_institutional(symbols)
     finmind.sync_margin(symbols)
@@ -40,11 +40,15 @@ def daily_batch() -> None:
 
 
 def bootstrap_if_empty() -> None:
+    # 股票清單（查詢功能需要全市場代號/名稱）
+    row = db.fetch_one("SELECT count(*) AS n FROM stocks")
+    if row and row["n"] < 500:
+        finmind.sync_stock_info()
+
     row = db.fetch_one("SELECT count(*) AS n FROM ohlcv_daily")
     if row and row["n"] == 0:
         symbols = _symbols()
         log.info("首次啟動：回補 %d 檔 120 天歷史資料", len(symbols))
-        finmind.sync_stock_names(symbols)
         finmind.sync_daily_ohlcv(symbols, days=120)
         finmind.sync_institutional(symbols, days=30)
         finmind.sync_margin(symbols, days=30)
