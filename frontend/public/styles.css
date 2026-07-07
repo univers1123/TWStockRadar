@@ -1,0 +1,271 @@
+/* =========================================================
+   TWStockRadar — 雷達戰情室
+   色彩語意：紅漲綠跌（台股慣例）；深淺模式走 prefers-color-scheme
+   禁止漸層 / 陰影 / 光暈 / 模糊
+   ========================================================= */
+
+:root {
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --radius: 8px;
+
+  --bg: #FAFAF8;
+  --surface-1: #FFFFFF;
+  --border: #E3E1DC;
+  --text-primary: #1F1E1B;
+  --text-secondary: #6B6960;
+  --text-muted: #98958A;
+
+  /* 上漲 / 買超 */
+  --up-bg: #FCEBEB;
+  --up-text: #791F1F;
+  --up-border: #E24B4A;
+  /* 下跌 / 賣超 */
+  --down-bg: #EAF3DE;
+  --down-text: #27500A;
+  --down-border: #639922;
+  /* 雷達掃描 / 系統強調 */
+  --radar-scan: #1D9E75;
+  /* 潛力訊號金色 */
+  --gold: #EF9F27;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1A1915;
+    --surface-1: #24231E;
+    --border: #3A382F;
+    --text-primary: #EDEBE4;
+    --text-secondary: #A5A296;
+    --text-muted: #7C796D;
+
+    --up-bg: #791F1F;
+    --up-text: #F7C1C1;
+    --up-border: #F09595;
+    --down-bg: #27500A;
+    --down-text: #C0DD97;
+    --down-border: #97C459;
+
+    --gold: #BA7517;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 0 1rem 2rem;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif;
+  font-size: 14px;
+}
+
+.mono { font-family: var(--font-mono); }
+
+/* ---------- Header ---------- */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 600;
+}
+.market-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.status-dot.open {
+  background: var(--up-border);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.status-dot.closed { background: var(--text-muted); }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ---------- 指標卡列 ---------- */
+.metric-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+.card-label { font-size: 13px; color: var(--text-secondary); }
+.card-value {
+  font-size: 24px;
+  font-weight: 500;
+  font-family: var(--font-mono);
+  margin-top: 0.25rem;
+}
+.card-sub { font-size: 12px; color: var(--text-muted); margin-top: 0.15rem; }
+.card-sub.up { color: var(--up-text); }
+.card-sub.down { color: var(--down-text); }
+
+/* ---------- 雷達監控圖 ---------- */
+.radar-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.radar-sweep {
+  transform-origin: 130px 130px;
+  animation: sweep 5s linear infinite;
+}
+@keyframes sweep {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.radar-legend {
+  margin: 0.5rem 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.blip-gold {
+  animation: gold-pulse 2s ease-in-out infinite;
+}
+@keyframes gold-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* ---------- 自選股表格 ---------- */
+.watchlist-section {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+.watchlist {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.watchlist th, .watchlist td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watchlist th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.watchlist th.num, .watchlist td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.watchlist td.ticker {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+.watchlist td.up { color: var(--up-text); }
+.watchlist td.down { color: var(--down-text); }
+.signal-badge {
+  font-size: 12px;
+  color: var(--gold);
+  cursor: help;
+}
+
+/* ---------- 下方雙欄 ---------- */
+.bottom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+@media (max-width: 720px) {
+  .bottom-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--up-border);
+  animation: pulse 1.6s ease-in-out infinite;
+  vertical-align: middle;
+  margin-left: 0.3rem;
+}
+.announcements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.announcements li {
+  border-left: 2px solid var(--radar-scan);
+  border-radius: 0;
+  padding: 0.35rem 0 0.35rem 0.6rem;
+  margin-bottom: 0.5rem;
+}
+.announcements .ann-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-right: 0.4rem;
+}
+.announcements .ann-subject {
+  font-size: 13px;
+  display: block;
+  margin-top: 0.1rem;
+  white-space: normal;
+}
+
+.footer {
+  margin-top: 1.5rem;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 0.5rem 0;
+}
