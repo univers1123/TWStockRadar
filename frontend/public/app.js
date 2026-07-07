@@ -1,4 +1,4 @@
-/* TWStockRadar dashboard
+/* TWStockRadar dashboard（射控儀座艙版）
    即時報價走 WebSocket 推播；K 線 / 熱門股 / 籌碼 / 公告走 REST。 */
 (() => {
   const USER = new URLSearchParams(location.search).get("user") || "default";
@@ -19,7 +19,6 @@
     });
   const cssVar = (name) =>
     getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const goldColor = () => cssVar("--gold");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
@@ -33,12 +32,18 @@
   /* ---------- Header 狀態 ---------- */
   function renderStatus(open, lastUpdate) {
     state.marketOpen = open;
-    $("status-dot").className = "status-dot " + (open ? "open" : "closed");
+    // 盤中 = 紅色脈動 LED（資料流入中），收盤 = 熄滅
+    $("status-dot").className = "led " + (open ? "hot" : "off");
     $("status-text").textContent = open ? "盤中" : "收盤";
     if (lastUpdate) {
       const d = new Date(lastUpdate);
-      $("status-time").textContent = d.toLocaleTimeString("zh-Hant", { hour12: false });
+      $("status-time").textContent =
+        d.toLocaleTimeString("zh-Hant", { hour12: false }) + " UTC+8";
     }
+  }
+
+  function setLinkLed(connected) {
+    $("led-link").className = "led " + (connected ? "on" : "off");
   }
 
   /* ---------- 指標卡 ---------- */
@@ -49,15 +54,51 @@
       const el = $("metric-index-chg");
       el.textContent = `${chg >= 0 ? "+" : ""}${fmt(chg)} (${fmt(m.tse_index.change_pct)}%)`;
       el.className = "card-sub mono " + (chg > 0 ? "up" : chg < 0 ? "down" : "");
-      // 大盤指數頻道的 v 為累計成交金額（億元），收盤後可能為 0
-      $("metric-volume").textContent = m.tse_index.volume
-        ? fmt(m.tse_index.volume, 0) : "—";
+    }
+    // 盤中用 MIS 指數頻道累計成交金額；收盤後為 0，退用官方最近交易日成交值
+    const misVol = m.tse_index ? m.tse_index.volume : 0;
+    if (misVol) {
+      $("metric-volume").textContent = fmt(misVol, 0);
+      $("metric-volume-unit").textContent = "億元（盤中累計）";
+    } else if (m.daily_summary) {
+      $("metric-volume").textContent = fmt(m.daily_summary.trade_value_yi, 0);
+      $("metric-volume-unit").textContent = `億元（${m.daily_summary.date}）`;
     }
     renderStatus(m.status === "open", m.last_update);
   }
 
   /* ---------- 雷達 ---------- */
   const SVG_NS = "http://www.w3.org/2000/svg";
+
+  function buildReticle() {
+    // 外環刻度：每 15 度一格，主刻度（每 90 度）較長 — 瞄準具方位環
+    const ticks = $("radar-ticks");
+    for (let deg = 0; deg < 360; deg += 15) {
+      const rad = (deg * Math.PI) / 180;
+      const major = deg % 90 === 0;
+      const r1 = major ? 107 : 110;
+      const line = document.createElementNS(SVG_NS, "line");
+      line.setAttribute("x1", 130 + r1 * Math.cos(rad));
+      line.setAttribute("y1", 130 + r1 * Math.sin(rad));
+      line.setAttribute("x2", 130 + 115 * Math.cos(rad));
+      line.setAttribute("y2", 130 + 115 * Math.sin(rad));
+      ticks.appendChild(line);
+    }
+    // 十字軸 stadia 短刻度（內外環半徑處）
+    const stadia = $("radar-stadia");
+    for (const r of [41, 78]) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const line = document.createElementNS(SVG_NS, "line");
+        const cx = 130 + r * dx, cy = 130 + r * dy;
+        line.setAttribute("x1", cx - (dy !== 0 ? 4 : 0));
+        line.setAttribute("y1", cy - (dx !== 0 ? 4 : 0));
+        line.setAttribute("x2", cx + (dy !== 0 ? 4 : 0));
+        line.setAttribute("y2", cy + (dx !== 0 ? 4 : 0));
+        stadia.appendChild(line);
+      }
+    }
+  }
+
   function renderRadar() {
     const g = $("radar-blips");
     g.replaceChildren();
@@ -90,7 +131,7 @@
         ring.setAttribute("cy", cy);
         ring.setAttribute("r", r + 3);
         ring.setAttribute("fill", "none");
-        ring.setAttribute("stroke", goldColor());
+        ring.setAttribute("stroke", cssVar("--gold"));
         ring.setAttribute("stroke-width", "2");
         ring.setAttribute("class", "blip-gold");
         g.appendChild(ring);
@@ -189,8 +230,7 @@
     if (name) state.names.set(symbol, name);
     state.selected = symbol;
     renderTable();
-    const title = `${symbol} ${state.names.get(symbol) || ""} 日K`;
-    $("chart-title").textContent = title;
+    $("chart-title").textContent = `${symbol} ${state.names.get(symbol) || ""} 日K`;
     $("chart-quote").textContent = "載入中…";
     $("chart-quote").className = "chart-quote mono";
     $("chart-signal").hidden = true;
@@ -269,7 +309,9 @@
     })));
 
     const maDefs = [
-      ["ma5", "#EF9F27"], ["ma20", "#1D9E75"], ["ma60", cssVar("--text-muted")],
+      ["ma5", cssVar("--gold-line")],
+      ["ma20", cssVar("--radar-scan")],
+      ["ma60", cssVar("--text-muted")],
     ];
     for (const [key, color] of maDefs) {
       const line = kChart.addLineSeries({
@@ -425,16 +467,21 @@
       } catch { /* 忽略非 JSON 訊息 */ }
     };
     ws.onopen = () => {
+      setLinkLed(true);
       // 心跳維持連線
       const timer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) ws.send("ping");
         else clearInterval(timer);
       }, 30000);
     };
-    ws.onclose = () => setTimeout(connectWS, 5000);
+    ws.onclose = () => {
+      setLinkLed(false);
+      setTimeout(connectWS, 5000);
+    };
   }
 
   /* ---------- 啟動 ---------- */
+  buildReticle();
   setupSearch();
   loadMarket();
   loadQuotes().catch((e) => console.warn("報價載入失敗", e));

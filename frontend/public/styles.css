@@ -1,19 +1,22 @@
 /* =========================================================
-   TWStockRadar — 雷達戰情室
+   TWStockRadar — 戰車射控儀座艙（fire-control console）
    色彩語意：紅漲綠跌（台股慣例）；深淺模式走 prefers-color-scheme
-   禁止漸層 / 陰影 / 光暈 / 模糊
+   質感原則：平面、無漸層 / 陰影 / 光暈 / 模糊；
+   儀器感來自橄欖磷光配色、方角面板、刻度與大寫雙語標籤
    ========================================================= */
 
 :root {
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  --radius: 8px;
+  --radius: 2px;
 
-  --bg: #FAFAF8;
-  --surface-1: #FFFFFF;
-  --border: #E3E1DC;
-  --text-primary: #1F1E1B;
-  --text-secondary: #6B6960;
-  --text-muted: #98958A;
+  /* 日間瞄具（day sight）：淡橄欖紙面 */
+  --bg: #E7E9DE;
+  --surface-1: #F0F1E8;
+  --surface-hd: #DDE0D0;
+  --border: #B8BCA4;
+  --text-primary: #262B18;
+  --text-secondary: #5A6146;
+  --text-muted: #878E70;
 
   /* 上漲 / 買超 */
   --up-bg: #FCEBEB;
@@ -23,20 +26,23 @@
   --down-bg: #EAF3DE;
   --down-text: #27500A;
   --down-border: #639922;
-  /* 雷達掃描 / 系統強調 */
-  --radar-scan: #1D9E75;
-  /* 潛力訊號金色 */
-  --gold: #EF9F27;
+  /* 磷光掃描 / 系統強調 */
+  --radar-scan: #4E7A24;
+  /* 潛力訊號金色 / 琥珀警示 */
+  --gold: #B27A17;
+  --gold-line: #B27A17;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1A1915;
-    --surface-1: #24231E;
-    --border: #3A382F;
-    --text-primary: #EDEBE4;
-    --text-secondary: #A5A296;
-    --text-muted: #7C796D;
+    /* 夜間瞄具（night sight）：近黑橄欖 + 磷光綠 */
+    --bg: #0B0D08;
+    --surface-1: #12150D;
+    --surface-hd: #191D12;
+    --border: #2E3521;
+    --text-primary: #C9D2B2;
+    --text-secondary: #8B9472;
+    --text-muted: #5E6549;
 
     --up-bg: #791F1F;
     --up-text: #F7C1C1;
@@ -45,7 +51,9 @@
     --down-text: #C0DD97;
     --down-border: #97C459;
 
+    --radar-scan: #7FA84D;
     --gold: #BA7517;
+    --gold-line: #D89A2B;
   }
 }
 
@@ -63,65 +71,96 @@ body {
 
 .mono { font-family: var(--font-mono); }
 
-/* ---------- Header ---------- */
+/* ---------- Header：儀表列 ---------- */
 .header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.9rem 0;
-  border-bottom: 1px solid var(--border);
+  padding: 0.7rem 0.75rem;
+  margin: 0.75rem 0 0;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
 }
 .wordmark {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  align-items: baseline;
+  gap: 0.55rem;
   font-family: var(--font-mono);
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.wordmark svg { align-self: center; }
+.wordmark-sub {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-muted);
+  letter-spacing: 0.14em;
 }
 .market-status {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 1rem;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
 }
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.led-block { display: inline-flex; align-items: center; gap: 0.35rem; }
+.clock { color: var(--text-primary); }
+
+/* 指示燈：方形 LED，貼近儀表 */
+.led {
+  width: 8px;
+  height: 8px;
   display: inline-block;
+  border: 1px solid var(--border);
 }
-.status-dot.open {
+.led.off { background: var(--surface-hd); }
+.led.on {
+  background: var(--radar-scan);
+  border-color: var(--radar-scan);
+}
+.led.hot {
   background: var(--up-border);
+  border-color: var(--up-border);
   animation: pulse 1.6s ease-in-out infinite;
 }
-.status-dot.closed { background: var(--text-muted); }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
 
-/* ---------- 指標卡列 ---------- */
+/* ---------- 指標卡列：數值讀出模組 ---------- */
 .metric-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
 }
 .card {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1rem;
+  padding: 0.7rem 0.9rem 0.8rem;
 }
-.card-label { font-size: 13px; color: var(--text-secondary); }
+.card-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  letter-spacing: 0.05em;
+}
+.card-label .en {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.12em;
+  margin-left: 0.25rem;
+}
 .card-value {
   font-size: 24px;
   font-weight: 500;
   font-family: var(--font-mono);
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
 }
 .card-sub { font-size: 12px; color: var(--text-muted); margin-top: 0.15rem; }
 .card-sub.up { color: var(--up-text); }
@@ -131,7 +170,7 @@ body {
 .main-grid {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr) 330px;
-  gap: 0.75rem;
+  gap: 0.6rem;
   align-items: start;
 }
 @media (max-width: 1150px) {
@@ -140,35 +179,47 @@ body {
 .col-side, .col-center {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.6rem;
   min-width: 0;
 }
 
+/* ---------- 面板：儀器模組（標題條 + 螢幕區） ---------- */
 .panel {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1rem;
 }
-.section-title {
-  font-size: 14px;
+.panel-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  background: var(--surface-hd);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
   font-weight: 600;
-  margin: 0 0 0.75rem;
+  letter-spacing: 0.05em;
 }
-.title-note {
-  font-size: 11px;
+.hd-tag {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
   font-weight: 400;
   color: var(--text-muted);
-  margin-left: 0.3rem;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
 }
+.panel-bd { padding: 0.75rem; }
 
 /* ---------- 雷達監控圖 ---------- */
-.radar-panel {
+.radar-bd {
   display: flex;
   flex-direction: column;
   align-items: center;
 }
-.radar-sweep {
+#radar-sweep {
+  fill: var(--radar-scan);
+  fill-opacity: 0.18;
   transform-origin: 130px 130px;
   animation: sweep 5s linear infinite;
 }
@@ -197,7 +248,7 @@ body {
   width: 100%;
   padding: 0.45rem 0.6rem;
   font-size: 13px;
-  font-family: inherit;
+  font-family: var(--font-mono);
   color: var(--text-primary);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -225,7 +276,7 @@ body {
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   font-size: 13px;
 }
@@ -235,16 +286,17 @@ body {
   font-size: 11px;
   color: var(--text-muted);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius);
   padding: 0 0.25rem;
 }
 .search-results .add-btn {
   margin-left: auto;
   font-size: 12px;
+  font-family: var(--font-mono);
   color: var(--radar-scan);
   background: none;
   border: 1px solid var(--radar-scan);
-  border-radius: 4px;
+  border-radius: var(--radius);
   padding: 0.1rem 0.45rem;
   cursor: pointer;
 }
@@ -266,9 +318,10 @@ body {
   white-space: nowrap;
 }
 .watchlist th {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--text-secondary);
+  letter-spacing: 0.08em;
 }
 .watchlist th.num, .watchlist td.num {
   text-align: right;
@@ -301,34 +354,16 @@ body {
 .hint { font-size: 11px; color: var(--text-muted); margin: 0.5rem 0 0; }
 
 /* ---------- K 線圖 ---------- */
-.chart-panel { min-height: 520px; }
-.chart-header {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-.chart-header .section-title { margin-bottom: 0.5rem; }
-.chart-quote { font-size: 13px; }
+.chart-panel .panel-hd { flex-wrap: wrap; }
+.chart-quote { font-size: 12px; font-weight: 400; }
 .chart-quote.up { color: var(--up-text); }
 .chart-quote.down { color: var(--down-text); }
-.chart-ma-legend {
-  margin-left: auto;
-  font-size: 11px;
-  display: flex;
-  gap: 0.6rem;
-}
+.chart-ma-legend { display: flex; gap: 0.6rem; }
 #kchart { width: 100%; height: 440px; }
 .chart-signal {
   margin: 0.6rem 0 0;
   font-size: 12px;
   color: var(--gold);
-}
-.chart-loading {
-  color: var(--text-muted);
-  font-size: 13px;
-  padding: 2rem 0;
-  text-align: center;
 }
 
 /* ---------- 熱門股 ---------- */
@@ -382,7 +417,6 @@ body {
 .live-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
   display: inline-block;
   background: var(--up-border);
   animation: pulse 1.6s ease-in-out infinite;
@@ -393,7 +427,7 @@ body {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 300px;
+  max-height: 260px;
   overflow-y: auto;
 }
 .announcements li {
@@ -416,10 +450,11 @@ body {
 }
 
 .footer {
-  margin-top: 1.5rem;
-  font-size: 12px;
+  margin-top: 1rem;
+  font-size: 11px;
   color: var(--text-muted);
   text-align: center;
+  letter-spacing: 0.08em;
 }
 
 .empty-hint {

@@ -94,6 +94,35 @@ async def health() -> dict:
     return {"status": "ok"}
 
 
+FMTQIK_URL = "https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK"
+
+
+async def _daily_summary() -> dict | None:
+    """最近交易日大盤成交值（億元）。MIS 指數頻道收盤後成交金額為 0，
+    用官方每日市場成交資訊補顯示。Redis 快取 30 分鐘。"""
+    cached = await redis_client.get("market:daily_summary")
+    if cached:
+        return json.loads(cached)
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(FMTQIK_URL, headers={"User-Agent": "Mozilla/5.0"})
+            resp.raise_for_status()
+            data = resp.json()
+        last = data[-1]
+        roc = last["Date"]  # 民國 1150706
+        date = f"{int(roc[:3]) + 1911}-{roc[3:5]}-{roc[5:7]}"
+        summary = {
+            "date": date,
+            "trade_value_yi": round(float(last["TradeValue"]) / 1e8),  # 元 -> 億元
+            "trade_volume": int(last["TradeVolume"]),
+        }
+        await redis_client.set("market:daily_summary", json.dumps(summary), ex=1800)
+        return summary
+    except Exception:
+        log.exception("FMTQIK 取得失敗")
+        return None
+
+
 @app.get("/api/market")
 async def market() -> dict:
     tse, otc, status, last_update = await asyncio.gather(
@@ -107,6 +136,7 @@ async def market() -> dict:
         "otc_index": json.loads(otc) if otc else None,
         "status": status or "closed",
         "last_update": last_update,
+        "daily_summary": await _daily_summary(),
     }
 
 
